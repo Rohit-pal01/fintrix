@@ -417,6 +417,22 @@ def compose_answer_node(state: AgentState) -> AgentState:
 
             full_text = ai_narrative
 
+            # Precise Citation Grounding: Filter citations to only documents that actually contributed to the answer
+            doc_citations = [c for c in citations if c.get("type") == "document"]
+            if len(doc_citations) > 1 and full_text:
+                stopwords = {'the', 'a', 'an', 'is', 'are', 'was', 'were', 'of', 'and', 'in', 'to', 'for', 'with', 'from', 'on', 'at', 'by', 'candidate', 'associated', 'according'}
+                ans_tokens = set(tokenize_for_search(full_text)) - stopwords
+                scored = []
+                for c in doc_citations:
+                    c_tokens = set(tokenize_for_search(c.get("snippet", "")))
+                    overlap = len(ans_tokens.intersection(c_tokens))
+                    scored.append((overlap, c))
+                max_overlap = max(s[0] for s in scored) if scored else 0
+                if max_overlap >= 2:
+                    retained = [s[1] for s in scored if s[0] >= 2 and s[0] >= max_overlap * 0.4]
+                    other_citations = [c for c in citations if c.get("type") != "document"]
+                    citations = other_citations + retained
+
     state.final_answer = {
         "answer": full_text,
         "numbers": numbers,
