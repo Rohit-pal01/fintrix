@@ -13,6 +13,7 @@ class AgentState(BaseModel):
     trace_id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     question: str
     user_id: int = 1
+    history: List[Dict[str, str]] = Field(default_factory=list)
     route: Optional[str] = None  # sql | documents | both | clarify | refuse
     plan: List[str] = Field(default_factory=list)
     step_count: int = 0

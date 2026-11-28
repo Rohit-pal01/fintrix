@@ -1093,6 +1093,8 @@
       document.getElementById('chat-form').dispatchEvent(new Event('submit'));
     }
 
+    let sessionChatHistory = [];
+
     async function handleChatSubmit(e) {
       e.preventDefault();
       const input = document.getElementById('chat-input');
@@ -1114,13 +1116,23 @@
         const res = await fetch('/api/chat', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ question: q, user_id: uid })
+          body: JSON.stringify({ 
+            question: q, 
+            user_id: uid,
+            history: sessionChatHistory.slice(-6)
+          })
         });
         const data = await res.json();
         activeTrace = data;
         removeLoadingBubble(loadingBubble);
         appendBotMessage(data);
         renderTraceInspector(data);
+
+        // Record history turn for active tab session
+        sessionChatHistory.push({ role: 'user', content: q });
+        if (data.final_answer && data.final_answer.answer) {
+          sessionChatHistory.push({ role: 'assistant', content: data.final_answer.answer });
+        }
       } catch (err) {
         removeLoadingBubble(loadingBubble);
         appendErrorMessage("Failed to receive response from backend copilot.");

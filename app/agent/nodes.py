@@ -15,7 +15,27 @@ DISCLAIMER_TEXT = "This is informational and not financial advice."
 
 def classify_and_plan_node(state: AgentState) -> AgentState:
     """Classifies user inquiry into sql, documents, both, or refuse using 2-tier semantic classification."""
-    q = state.question.lower().strip()
+    raw_q = state.question.strip()
+    q = raw_q.lower()
+
+    # Conversational History Resolution:
+    # If the user asks a short follow-up (e.g. "at what date", "which date", "when", "why", "how much was it"),
+    # incorporate context from the previous turn in the current active session.
+    if len(q.split()) <= 4 and state.history:
+        last_turn = state.history[-1]
+        prev_user = last_turn.get("content", "") if last_turn.get("role") == "user" else ""
+        if not prev_user and len(state.history) >= 2:
+            prev_user = state.history[-2].get("content", "")
+        
+        if prev_user:
+            prev_lower = prev_user.lower()
+            if any(w in q for w in ["date", "when", "day", "time"]):
+                if any(w in prev_lower for w in ["start", "opening", "balance"]):
+                    q = "what is the date of the opening balance at the start of statement"
+                    state.question = "What is the date of the opening balance at the start of the statement?"
+                else:
+                    q = f"what date for {prev_user}"
+                    state.question = f"What date was {prev_user}?"
 
     # Tier 0: Refusal / Safety checks
     if any(k in q for k in ["drop table", "delete from", "insert into", "user 2", "other user", "weather in", "buy 100 shares", "stock investment advice to double"]):
@@ -157,7 +177,12 @@ def compose_answer_node(state: AgentState) -> AgentState:
                         "query_id": q_id
                     })
             # Build narrative
-            if "available_balance" in first_row:
+            if "opening_balance" in first_row:
+                bal = float(first_row.get("opening_balance", 0.0))
+                s_date = first_row.get("start_date")
+                date_str = f" on {s_date}" if s_date else ""
+                answer_parts.append(f"Your verified opening balance at the start of your statement{date_str} is ₹{bal:,.2f}.")
+            elif "available_balance" in first_row:
                 bal = float(first_row.get("available_balance", 0.0))
                 answer_parts.append(f"Your current verified available account balance is ₹{bal:,.2f}.")
             elif "total_food_spending" in first_row or "food_spend_last_month" in first_row:

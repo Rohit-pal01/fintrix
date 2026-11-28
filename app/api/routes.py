@@ -53,6 +53,7 @@ def sync_retriever():
 class ChatRequest(BaseModel):
     question: str
     user_id: int = 1
+    history: List[Dict[str, str]] = Field(default_factory=list)
 
 class FeedbackRequest(BaseModel):
     trace_id: str
@@ -92,7 +93,7 @@ def chat(req: ChatRequest, db: Session = Depends(get_db)):
         if not has_tx and not has_doc:
             effective_user_id = 1
 
-    state = agent.run(question=req.question, user_id=effective_user_id, db=db)
+    state = agent.run(question=req.question, user_id=effective_user_id, db=db, history=req.history)
     return {
         "trace_id": state.trace_id,
         "route": state.route,

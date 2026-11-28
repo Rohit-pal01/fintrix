@@ -127,6 +127,12 @@ def deterministic_text_to_sql(question: str, user_id: int) -> str:
         "october": 10, "oct": 10, "november": 11, "nov": 11, "december": 12, "dec": 12
     }
 
+    # Opening balance / balance at start of statement
+    if any(k in q for k in ["opening balance", "balance at start", "start balance", "initial balance", "balance as on", "date of the opening"]):
+        return (f"SELECT a.opening_balance, MIN(t.txn_date) AS start_date "
+                f"FROM accounts a LEFT JOIN transactions t ON a.user_id = t.user_id "
+                f"WHERE a.user_id = {user_id} GROUP BY a.opening_balance;")
+
     # Affordability / Purchase / Balance queries (handles any phrasing & financial metaphors:
     # "is it possible to get a bike for 1.5 lakh", "can my wallet handle", "rainy day fund", "nest egg", "cushion", "safety net", "what is my balance")
     balance_inquiry = any(k in q for k in ["balance", "how much money", "available funds", "my savings", "net worth", "current balance", "cushion", "nest egg", "rainy day", "safety net", "emergency fund", "stash", "dough", "financial standing"])

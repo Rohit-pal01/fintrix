@@ -14,9 +14,9 @@ class FinanceCopilotAgent:
     def __init__(self, retriever: Optional[DocumentRetriever] = None):
         self.retriever = retriever
 
-    def run(self, question: str, user_id: int = 1, db: Optional[Session] = None) -> AgentState:
+    def run(self, question: str, user_id: int = 1, db: Optional[Session] = None, history: Optional[list] = None) -> AgentState:
         start_time = time.time()
-        state = AgentState(question=question, user_id=user_id)
+        state = AgentState(question=question, user_id=user_id, history=history or [])
 
         # Step 1: Classify and Plan
         state = classify_and_plan_node(state)
