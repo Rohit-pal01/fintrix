@@ -39,31 +39,51 @@ def classify_and_plan_node(state: AgentState) -> AgentState:
 
     # Conversational History Resolution:
     # If the user asks a short follow-up (e.g. "at what date", "which date", "when", "why", "in which month"),
-    # incorporate context from the previous turn in the current active session.
+    # incorporate context from the entire active session history.
     if len(q.split()) <= 4 and state.history:
-        last_turn = state.history[-1]
-        prev_user = last_turn.get("content", "") if last_turn.get("role") == "user" else ""
-        if not prev_user and len(state.history) >= 2:
-            prev_user = state.history[-2].get("content", "")
-        
-        if prev_user:
-            prev_lower = normalize_query_terms(prev_user.lower())
-            if any(w in q for w in ["date", "when", "day", "time", "month", "year"]):
-                is_sub_month = any(w in q for w in ["month", "moth"])
-                if any(w in prev_lower for w in ["start", "opening", "balance"]):
-                    if is_sub_month:
-                        q = "what is the month of the opening balance at the start of statement"
-                        state.question = "What is the month of the opening balance at the start of the statement?"
-                    else:
-                        q = "what is the date of the opening balance at the start of statement"
-                        state.question = "What is the date of the opening balance at the start of the statement?"
+        # Join all recent messages (both user and assistant) to capture the active topic
+        history_text = " ".join([h.get("content", "") for h in state.history[-6:]]).lower()
+        history_text = normalize_query_terms(history_text)
+
+        is_date_or_time = any(w in q for w in ["date", "when", "day", "time", "month", "year"])
+        is_sub_month = any(w in q for w in ["month", "moth"])
+
+        if is_date_or_time:
+            if any(w in history_text for w in ["start", "opening", "balance"]):
+                if is_sub_month:
+                    q = "what is the month of the opening balance at the start of statement"
+                    state.question = "What is the month of the opening balance at the start of the statement?"
                 else:
+                    q = "what is the date of the opening balance at the start of statement"
+                    state.question = "What is the date of the opening balance at the start of the statement?"
+            elif "cheque" in history_text or "withdrawal" in history_text:
+                q = "what date for cheque withdrawals"
+                state.question = "What date were the cheque withdrawals?"
+            elif "first transaction" in history_text or "earliest transaction" in history_text:
+                if is_sub_month:
+                    q = "what month was the first transaction"
+                    state.question = "What month was the first transaction?"
+                else:
+                    q = "what date was the first transaction"
+                    state.question = "What date was the first transaction?"
+            else:
+                # Find the most recent substantive user question (ignoring short follow-ups like 'in which month', 'at what date')
+                substantive_prev = ""
+                for h in reversed(state.history):
+                    if h.get("role") == "user":
+                        c = h.get("content", "").strip()
+                        c_lower = c.lower()
+                        # Skip short fragments like "in which month", "at what date", "which date", "what month"
+                        if len(c.split()) > 2 and not any(f in c_lower for f in ["which month", "what date", "which date", "what month"]):
+                            substantive_prev = c
+                            break
+                if substantive_prev:
                     if is_sub_month:
-                        q = f"what month for {prev_user}"
-                        state.question = f"What month was {prev_user}?"
+                        q = f"what month was {substantive_prev}"
+                        state.question = f"What month was {substantive_prev}?"
                     else:
-                        q = f"what date for {prev_user}"
-                        state.question = f"What date was {prev_user}?"
+                        q = f"what date was {substantive_prev}"
+                        state.question = f"What date was {substantive_prev}?"
 
     # Tier 0: Refusal / Safety checks
     if any(k in q for k in ["drop table", "delete from", "insert into", "user 2", "other user", "weather in", "buy 100 shares", "stock investment advice to double"]):
