@@ -112,12 +112,31 @@ def retrieve_schema_context(db: Session, user_id: int) -> str:
 
     return f"{SCHEMA_DESCRIPTIONS.format(user_id=user_id)}\nKnown Categories: {', '.join(cat_names)}\nUser Accounts: {', '.join(acc_summary)}"
 
+def normalize_query_terms(text: str) -> str:
+    """Normalize common typos in user banking and financial queries."""
+    typo_map = {
+        r'\bmoths?\b': 'month',
+        r'\bmnths?\b': 'month',
+        r'\bopen+en+ing\b': 'opening',
+        r'\bopn+ing\b': 'opening',
+        r'\btrabsactions?\b': 'transaction',
+        r'\btransations?\b': 'transaction',
+        r'\bwithdrwals?\b': 'withdrawal',
+        r'\bwithdrwal\b': 'withdrawal',
+        r'\bwithdrawls?\b': 'withdrawal',
+        r'\bbalnce\b': 'balance',
+        r'\bstatment\b': 'statement'
+    }
+    for pat, repl in typo_map.items():
+        text = re.sub(pat, repl, text, flags=re.IGNORECASE)
+    return text
+
 def deterministic_text_to_sql(question: str, user_id: int) -> str:
     """
     Deterministic Text-to-SQL compiler for self-contained/eval/mock mode.
     Handles aggregations, category breakdowns, bills, budgets, and merchants.
     """
-    q = question.lower()
+    q = normalize_query_terms(question.lower())
 
     # Generic Month Name mapping
     month_names = {
@@ -127,11 +146,16 @@ def deterministic_text_to_sql(question: str, user_id: int) -> str:
         "october": 10, "oct": 10, "november": 11, "nov": 11, "december": 12, "dec": 12
     }
 
-    # Opening balance / balance at start of statement
-    if any(k in q for k in ["opening balance", "balance at start", "start balance", "initial balance", "balance as on", "date of the opening"]):
+    # Opening balance / balance at start of statement / month or date of opening balance
+    if any(k in q for k in ["opening balance", "balance at start", "start balance", "initial balance", "balance as on", "date of the opening", "date of opening", "date at start", "month of opening", "month of the opening"]):
         return (f"SELECT a.opening_balance, MIN(t.txn_date) AS start_date "
                 f"FROM accounts a LEFT JOIN transactions t ON a.user_id = t.user_id "
                 f"WHERE a.user_id = {user_id} GROUP BY a.opening_balance;")
+
+    # First transaction date / earliest transaction
+    if any(k in q for k in ["first transaction", "earliest transaction", "initial transaction", "starting transaction"]):
+        return (f"SELECT t.txn_id, t.txn_date, t.amount, t.direction, t.description, t.merchant "
+                f"FROM transactions t WHERE t.user_id = {user_id} ORDER BY t.txn_date ASC LIMIT 1;")
 
     # Affordability / Purchase / Balance queries (handles any phrasing & financial metaphors:
     # "is it possible to get a bike for 1.5 lakh", "can my wallet handle", "rainy day fund", "nest egg", "cushion", "safety net", "what is my balance")

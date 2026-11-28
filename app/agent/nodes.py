@@ -13,13 +13,32 @@ from app.db.models import Trace
 
 DISCLAIMER_TEXT = "This is informational and not financial advice."
 
+def normalize_query_terms(text: str) -> str:
+    """Normalize common typos in user banking and financial queries."""
+    typo_map = {
+        r'\bmoths?\b': 'month',
+        r'\bmnths?\b': 'month',
+        r'\bopen+en+ing\b': 'opening',
+        r'\bopn+ing\b': 'opening',
+        r'\btrabsactions?\b': 'transaction',
+        r'\btransations?\b': 'transaction',
+        r'\bwithdrwals?\b': 'withdrawal',
+        r'\bwithdrwal\b': 'withdrawal',
+        r'\bwithdrawls?\b': 'withdrawal',
+        r'\bbalnce\b': 'balance',
+        r'\bstatment\b': 'statement'
+    }
+    for pat, repl in typo_map.items():
+        text = re.sub(pat, repl, text, flags=re.IGNORECASE)
+    return text
+
 def classify_and_plan_node(state: AgentState) -> AgentState:
     """Classifies user inquiry into sql, documents, both, or refuse using 2-tier semantic classification."""
     raw_q = state.question.strip()
-    q = raw_q.lower()
+    q = normalize_query_terms(raw_q.lower())
 
     # Conversational History Resolution:
-    # If the user asks a short follow-up (e.g. "at what date", "which date", "when", "why", "how much was it"),
+    # If the user asks a short follow-up (e.g. "at what date", "which date", "when", "why", "in which month"),
     # incorporate context from the previous turn in the current active session.
     if len(q.split()) <= 4 and state.history:
         last_turn = state.history[-1]
@@ -28,14 +47,14 @@ def classify_and_plan_node(state: AgentState) -> AgentState:
             prev_user = state.history[-2].get("content", "")
         
         if prev_user:
-            prev_lower = prev_user.lower()
-            if any(w in q for w in ["date", "when", "day", "time"]):
+            prev_lower = normalize_query_terms(prev_user.lower())
+            if any(w in q for w in ["date", "when", "day", "time", "month", "year"]):
                 if any(w in prev_lower for w in ["start", "opening", "balance"]):
-                    q = "what is the date of the opening balance at the start of statement"
-                    state.question = "What is the date of the opening balance at the start of the statement?"
+                    q = "what is the date and month of the opening balance at the start of statement"
+                    state.question = "What is the date and month of the opening balance at the start of the statement?"
                 else:
-                    q = f"what date for {prev_user}"
-                    state.question = f"What date was {prev_user}?"
+                    q = f"what date or month for {prev_user}"
+                    state.question = f"What date or month was {prev_user}?"
 
     # Tier 0: Refusal / Safety checks
     if any(k in q for k in ["drop table", "delete from", "insert into", "user 2", "other user", "weather in", "buy 100 shares", "stock investment advice to double"]):
@@ -176,20 +195,49 @@ def compose_answer_node(state: AgentState) -> AgentState:
                         "source": "sql",
                         "query_id": q_id
                     })
+            def format_friendly_date(date_raw: Any):
+                try:
+                    parts = str(date_raw).split()[0].split('-')
+                    if len(parts) == 3:
+                        y, m, d = int(parts[0]), int(parts[1]), int(parts[2])
+                        from datetime import date as dt_date
+                        d_obj = dt_date(y, m, d)
+                        return d_obj.strftime("%B %Y"), d_obj.strftime("%d %B %Y")
+                except Exception:
+                    pass
+                return str(date_raw), str(date_raw)
+
             # Build narrative
-            is_date_q = any(w in state.question.lower() for w in ["date", "when", "day", "time"])
+            q_lower = normalize_query_terms(state.question.lower())
+            is_date_q = any(w in q_lower for w in ["date", "when", "day", "time"])
+            is_month_q = any(w in q_lower for w in ["month", "moth"])
             if "opening_balance" in first_row:
                 bal = float(first_row.get("opening_balance", 0.0))
                 s_date = first_row.get("start_date")
-                if is_date_q and s_date:
-                    answer_parts.append(f"The opening balance of ₹{bal:,.2f} at the start of your statement was recorded on **{s_date}**.")
-                elif s_date:
-                    answer_parts.append(f"Your verified opening balance at the start of your statement on **{s_date}** is ₹{bal:,.2f}.")
+                if s_date:
+                    m_str, d_str = format_friendly_date(s_date)
+                    if is_month_q:
+                        answer_parts.append(f"The opening balance of ₹{bal:,.2f} at the start of your statement is for the month of **{m_str}** (specifically recorded on **{d_str}**).")
+                    elif is_date_q:
+                        answer_parts.append(f"The opening balance of ₹{bal:,.2f} at the start of your statement was recorded on **{d_str}** ({m_str}).")
+                    else:
+                        answer_parts.append(f"Your verified opening balance at the start of your statement in **{m_str}** (on **{d_str}**) is ₹{bal:,.2f}.")
                 else:
                     answer_parts.append(f"Your verified opening balance at the start of your statement is ₹{bal:,.2f}.")
+            elif "txn_date" in first_row and any(k in q_lower for k in ["first", "earliest", "initial", "starting"]):
+                t_date = first_row.get("txn_date")
+                m_str, d_str = format_friendly_date(t_date)
+                amt = float(first_row.get("amount", 0))
+                desc = first_row.get("description", "").strip()
+                desc_str = f" ({desc} for ₹{amt:,.2f})" if desc else ""
+                answer_parts.append(f"The first transaction took place in **{m_str}**, specifically on **{d_str}**{desc_str}.")
             elif any(k in first_row for k in ["start_date", "min_date", "txn_date", "date"]) and len(first_row) <= 2:
                 date_val = first_row.get("start_date") or first_row.get("min_date") or first_row.get("txn_date") or first_row.get("date") or list(first_row.values())[0]
-                answer_parts.append(f"The date for your requested statement record is **{date_val}**.")
+                m_str, d_str = format_friendly_date(date_val)
+                if is_month_q:
+                    answer_parts.append(f"The requested record is for the month of **{m_str}** (on **{d_str}**).")
+                else:
+                    answer_parts.append(f"The date for your requested statement record is **{d_str}** ({m_str}).")
             elif "available_balance" in first_row:
                 bal = float(first_row.get("available_balance", 0.0))
                 answer_parts.append(f"Your current verified available account balance is ₹{bal:,.2f}.")
