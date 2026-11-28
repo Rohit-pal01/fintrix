@@ -1307,8 +1307,7 @@
         const subTitle = document.getElementById('summary-period-subtitle');
         if (subTitle && data.current_month) {
           if (data.has_non_financial_docs) {
-            const docList = (data.uploaded_doc_names || []).join(', ');
-            subTitle.innerText = `Uploaded documents (${docList}) do not contain bank statements or transaction tables.`;
+            subTitle.innerText = "No financial records found in your uploaded documents.";
           } else {
             subTitle.innerText = `Displaying transactions for ${data.current_month} (${data.is_demo ? 'Demo Portfolio' : 'Statement Ledger'}).`;
           }
@@ -1320,18 +1319,18 @@
           if (data.has_non_financial_docs) {
             demoBanner.classList.remove('hidden');
             const docList = (data.uploaded_doc_names || []).join(', ');
-            demoBanner.className = "p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs";
+            demoBanner.className = "p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs";
             demoBanner.innerHTML = `
               <div class="flex items-center space-x-3">
-                <div class="w-8 h-8 rounded-xl bg-amber-600/20 text-amber-600 dark:text-amber-400 flex items-center justify-center flex-shrink-0">
-                  <i class="fa-solid fa-file-lines text-sm"></i>
+                <div class="w-7 h-7 rounded-lg bg-amber-600/20 text-amber-600 dark:text-amber-400 flex items-center justify-center flex-shrink-0">
+                  <i class="fa-solid fa-file-lines text-xs"></i>
                 </div>
                 <div>
-                  <div class="font-bold text-[var(--text-main)]">No Transaction Tables in Uploaded Document</div>
-                  <div class="text-[var(--text-sub)] text-[11px]">Your document(s) (<strong>${docList}</strong>) were indexed in Document Vault, but contain no bank statements or billing tables. Upload a bank statement to generate real-time financial analytics!</div>
+                  <div class="font-bold text-[var(--text-main)]">No Transactions Found</div>
+                  <div class="text-[var(--text-sub)] text-[11px]">${docList} contains no bank statements or bills. Upload a financial statement to view analytics.</div>
                 </div>
               </div>
-              <button onclick="switchView('documents')" class="glass-pill px-3 py-1.5 rounded-xl text-amber-600 dark:text-amber-300 font-bold hover:border-amber-500 transition text-[11px] whitespace-nowrap self-start sm:self-auto">
+              <button onclick="switchView('documents')" class="glass-pill px-3 py-1 rounded-xl text-amber-600 dark:text-amber-300 font-bold hover:border-amber-500 transition text-[11px] whitespace-nowrap self-start sm:self-auto">
                 Upload Statement &rarr;
               </button>
             `;
