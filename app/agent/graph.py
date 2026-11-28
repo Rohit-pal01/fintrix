@@ -19,7 +19,7 @@ class FinanceCopilotAgent:
         state = AgentState(question=question, user_id=user_id, history=history or [])
 
         # Step 1: Classify and Plan
-        state = classify_and_plan_node(state)
+        state = classify_and_plan_node(state, db=db)
         if state.route == "refuse":
             state.latency_ms = int((time.time() - start_time) * 1000)
             return log_trace_node(state, db)

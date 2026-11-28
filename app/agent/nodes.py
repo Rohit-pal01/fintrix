@@ -32,8 +32,8 @@ def normalize_query_terms(text: str) -> str:
         text = re.sub(pat, repl, text, flags=re.IGNORECASE)
     return text
 
-def classify_and_plan_node(state: AgentState) -> AgentState:
-    """Classifies user inquiry into sql, documents, both, or refuse using 2-tier semantic classification."""
+def classify_and_plan_node(state: AgentState, db: Optional[Session] = None) -> AgentState:
+    """Classifies user inquiry into sql, documents, both, or refuse using dynamic semantic understanding."""
     raw_q = state.question.strip()
     q = normalize_query_terms(raw_q.lower())
 
@@ -107,16 +107,15 @@ def classify_and_plan_node(state: AgentState) -> AgentState:
         state.plan = ["sql", "documents", "compose"]
         return state
 
-    # Tier 1A: High-precision regex patterns for Document, Resume, and Statement Header inquiries
-    # Captures account numbers, holder names, clauses, terms, plus resume, academic, and project queries
+    # Tier 1A: High-precision regex patterns for Document & Statement Header inquiries
+    # Captures account numbers, holder names, IFSC, branch, and standard document/contract references
     doc_patterns = [
         r'\b(?:acc(?:ount)?\.?\s*(?:no|num|number|#)|a/c\s*(?:no|num|number)?)\b',
         r'\b(?:holder|customer|beneficiary|nominee|signatory)\s*name\b',
         r'\b(?:account|holder)\s*name\b',
         r'\b(?:ifsc|micr|cif|pan|gstin|branch|swift)\b',
         r'\b(?:addr(?:ess)?|adress)\b',
-        r'\b(?:penalty|lock-in|policy|agreement|waiting period|room rent|icu|foreclosure|apr|bonus|cashless|clause|tariff|coverage|exclusion|grace period|maternity|terms and conditions|contract|specified in|document|documents|pdf|file|uploaded)\b',
-        r'\b(?:resume|cv|bio|profile|ecell|e-cell|uba|academic|projects?|education|college|university|degree|diploma|bachelor|master|b\.?tech|engineering|school|cgpa|gpa|grades?|scores?|skills?|technologies|frameworks?|languages?|programming|developer|software|coding|internships?|experience|work|roles?|responsibilities|leadership|activities|activity|clubs?|achievements?|awards?|certifications?|hobbies|interests?|personal)\b'
+        r'\b(?:penalty|lock-in|policy|agreement|waiting period|room rent|icu|foreclosure|apr|bonus|cashless|clause|tariff|coverage|exclusion|grace period|maternity|terms and conditions|contract|specified in|document|documents|pdf|file|uploaded)\b'
     ]
     if any(re.search(pat, q) for pat in doc_patterns):
         state.route = "documents"
@@ -136,16 +135,32 @@ def classify_and_plan_node(state: AgentState) -> AgentState:
         state.plan = ["sql", "compose"]
         return state
 
-    # Tier 2: LLM Semantic Intent Classification (Dynamically routes any unseen phrasing or unique document)
+    # Tier 2: LLM Semantic Intent Classification (Dynamically grounded in live uploaded user documents)
     if llm_client.is_live_ai_enabled():
         try:
-            semantic_prompt = f"""Classify the user's financial inquiry into exactly one route: 'sql', 'documents', 'both', or 'refuse'.
+            user_docs = []
+            if db:
+                try:
+                    from app.db.models import Document
+                    docs = db.query(Document.filename).filter_by(user_id=state.user_id).all()
+                    user_docs = [d[0] for d in docs]
+                except Exception:
+                    pass
 
-Definitions:
-- 'sql': Inquiries requiring mathematical calculation, transaction histories, spending totals, ledger balances, budgets, bills, OR financial metaphors/colloquialisms (e.g. "what's the damage", "burning through cash", "gas in the tank", "can my pocket take the hit", "splurge", "dough", "cushion", "bleeding").
-- 'documents': Inquiries about textual clauses, rules, policy terms, agreements, statement header/metadata (e.g. account numbers, holder names, IFSC, branch), OR questions about uploaded resumes, CVs, academic projects, technical skills, education, clubs/ecell, work experience, or any uploaded document content.
-- 'both': Inquiries comparing live ledger amounts against document terms/limits.
-- 'refuse': Inquiries asking to buy stocks, execute DDL/DML, or out-of-scope non-financial topics.
+            doc_info = f"Uploaded Documents in User Vault: {user_docs}" if user_docs else "No personal documents uploaded (system reference documents available: loans, insurance policies, bank statements)."
+
+            semantic_prompt = f"""You are the query router for a verifiable personal assistant.
+Classify the user inquiry into exactly one route: 'sql', 'documents', 'both', or 'refuse'.
+
+Available Context:
+- Database Tables: transactions (debits/credits), accounts (balances), budgets, bills.
+- {doc_info}
+
+Route Definitions:
+- 'sql': Mathematical calculations, transaction amounts, spending totals, ledger balances, budgets, bills, or financial metaphors.
+- 'documents': Any question seeking information from or about the user's uploaded documents or files (regardless of document type: statements, resumes, agreements, policies, reports, certificates, notes, etc.).
+- 'both': Comparing structured transaction/balance figures against document rules, limits, or terms.
+- 'refuse': Malicious SQL (DDL/DML), attempts to access other users' data, or live stock trading.
 
 Question: "{state.question}"
 
