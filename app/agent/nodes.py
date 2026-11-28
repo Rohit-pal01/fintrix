@@ -378,7 +378,7 @@ def compose_answer_node(state: AgentState) -> AgentState:
             context_summary += f"Document Snippets: {[r['text'] for r in state.doc_result.get('results', [])]}\n"
 
         ai_narrative = llm_client.complete(
-            f"User Question: {state.question}\nEvidence:\n{context_summary}\nProvide a direct, concise 1-2 sentence answer without repeating section labels or boilerplate meta-text.",
+            f"User Question: {state.question}\nEvidence:\n{context_summary}\nProvide a direct, clear answer. If multiple items, projects, or points are described, format them as clean structured bullet points (• **Item**: details) on separate lines for maximum readability. Do not repeat section labels or boilerplate meta-text.",
             system_prompt=COMPOSER_PROMPT
         )
         if ai_narrative:

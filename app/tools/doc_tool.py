@@ -1,4 +1,5 @@
 """Document Retrieval Engine with Hybrid Search (BM25 + Vector) & Reranking."""
+import re
 from typing import List, Dict, Any, Optional
 from pydantic import BaseModel, Field
 from rank_bm25 import BM25Okapi
@@ -54,18 +55,32 @@ def reciprocal_rank_fusion(
 
     return merged
 
+def tokenize_for_search(text: str) -> List[str]:
+    """Tokenizes text extracting words, alphanumeric tokens, and de-hyphenated variants (e.g. e-cell -> ecell)."""
+    text_lower = text.lower()
+    tokens = re.findall(r'[a-zA-Z0-9]+', text_lower)
+    hyphenated = re.findall(r'\b[a-zA-Z0-9]+(?:-[a-zA-Z0-9]+)+\b', text_lower)
+    for h in hyphenated:
+        clean_h = h.replace('-', '')
+        if clean_h not in tokens:
+            tokens.append(clean_h)
+    return tokens
+
 def rerank_cross_encoder(query: str, candidates: List[Dict[str, Any]], top_n: int = 5) -> List[DocChunk]:
     """
     Cross-Encoder scoring simulation / model inference.
     Re-scores candidates based on fine-grained token match and semantic alignment.
     """
-    q_words = set(query.lower().split())
+    q_words = set(tokenize_for_search(query))
     scored_candidates = []
 
     for item in candidates:
         text_lower = item["text"].lower()
-        # Fine-grained overlap and proximity score
-        overlap = sum(1 for w in q_words if w in text_lower)
+        text_normalized = re.sub(r'[-\s_]+', '', text_lower)
+        text_tokens = set(tokenize_for_search(text_lower))
+        
+        # Fine-grained overlap and proximity score (supports hyphenated and compound terms)
+        overlap = sum(1 for w in q_words if (w in text_tokens or w in text_lower or (len(w) >= 3 and w in text_normalized)))
         overlap_score = overlap / max(1, len(q_words))
         
         # Combined score with candidate baseline
@@ -92,7 +107,7 @@ class DocumentRetriever:
 
     def _init_bm25(self):
         if self.chunks:
-            corpus = [c["text"].lower().split() for c in self.chunks]
+            corpus = [tokenize_for_search(c["text"]) for c in self.chunks]
             self.bm25 = BM25Okapi(corpus)
         else:
             self.bm25 = None
@@ -178,9 +193,9 @@ class DocumentRetriever:
         # 2. Keyword Search (BM25 scoped to filtered_chunks)
         top_kw = []
         if filtered_chunks:
-            corpus = [c["text"].lower().split() for c in filtered_chunks]
+            corpus = [tokenize_for_search(c["text"]) for c in filtered_chunks]
             bm25_scoped = BM25Okapi(corpus)
-            tokens = query.lower().split()
+            tokens = tokenize_for_search(query)
             bm_scores = bm25_scoped.get_scores(tokens)
             indexed_scores = sorted(list(enumerate(bm_scores)), key=lambda x: x[1], reverse=True)
             for idx, s in indexed_scores[:top_k]:
