@@ -356,7 +356,8 @@ def compose_answer_node(state: AgentState) -> AgentState:
                         "doc": r["doc"],
                         "page": r["page"],
                         "section": r.get("section", "General"),
-                        "snippet": r["text"][:160] + "..."
+                        "snippet": r["text"][:160] + "...",
+                        "full_text": r["text"]
                     })
             # Primary document narrative summary
             top_chunk = results[0]
@@ -420,18 +421,47 @@ def compose_answer_node(state: AgentState) -> AgentState:
             # Precise Citation Grounding: Filter citations to only documents that actually contributed to the answer
             doc_citations = [c for c in citations if c.get("type") == "document"]
             if len(doc_citations) > 1 and full_text:
-                stopwords = {'the', 'a', 'an', 'is', 'are', 'was', 'were', 'of', 'and', 'in', 'to', 'for', 'with', 'from', 'on', 'at', 'by', 'candidate', 'associated', 'according'}
-                ans_tokens = set(tokenize_for_search(full_text)) - stopwords
+                stopwords = {
+                    'the', 'a', 'an', 'is', 'are', 'was', 'were', 'of', 'and', 'in', 
+                    'to', 'for', 'with', 'from', 'on', 'at', 'by', 'candidate', 
+                    'associated', 'according', 'name', 'details', 'information'
+                }
+                ans_tokens = {w for w in tokenize_for_search(full_text) if len(w) >= 3 and w not in stopwords}
                 scored = []
                 for c in doc_citations:
-                    c_tokens = set(tokenize_for_search(c.get("snippet", "")))
-                    overlap = len(ans_tokens.intersection(c_tokens))
-                    scored.append((overlap, c))
+                    chunk_text = c.get("full_text") or c.get("snippet", "")
+                    c_tokens = set(tokenize_for_search(chunk_text))
+                    overlap_tokens = ans_tokens.intersection(c_tokens)
+                    scored.append((len(overlap_tokens), c, overlap_tokens))
+
                 max_overlap = max(s[0] for s in scored) if scored else 0
                 if max_overlap >= 2:
-                    retained = [s[1] for s in scored if s[0] >= 2 and s[0] >= max_overlap * 0.4]
+                    retained = []
+                    for s in scored:
+                        if s[0] >= 2 and s[0] >= max_overlap * 0.4:
+                            c_item = s[1]
+                            chunk_text = c_item.get("full_text", "")
+                            # Dynamically center snippet around the actual matching text
+                            if chunk_text and s[2]:
+                                pos = -1
+                                for w in s[2]:
+                                    p = chunk_text.lower().find(w.lower())
+                                    if p != -1:
+                                        pos = p
+                                        break
+                                if pos != -1:
+                                    start = max(0, pos - 30)
+                                    end = min(len(chunk_text), pos + 150)
+                                    prefix = "..." if start > 0 else ""
+                                    suffix = "..." if end < len(chunk_text) else ""
+                                    c_item["snippet"] = prefix + re.sub(r'\s+', ' ', chunk_text[start:end]).strip() + suffix
+                            c_item.pop("full_text", None)
+                            retained.append(c_item)
                     other_citations = [c for c in citations if c.get("type") != "document"]
                     citations = other_citations + retained
+            else:
+                for c in doc_citations:
+                    c.pop("full_text", None)
 
     state.final_answer = {
         "answer": full_text,
