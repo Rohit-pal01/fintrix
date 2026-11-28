@@ -7,7 +7,7 @@ from app.agent.state import AgentState
 from app.agent.prompts import COMPOSER_PROMPT
 from app.core.llm import llm_client
 from app.tools.sql_tool import run_sql_with_repair, RunSQLOutput
-from app.tools.doc_tool import DocumentRetriever, SearchDocsOutput, DocChunk
+from app.tools.doc_tool import DocumentRetriever, SearchDocsOutput, DocChunk, tokenize_for_search
 from app.evals.metrics import verify_numerical_consistency
 from app.db.models import Trace
 
