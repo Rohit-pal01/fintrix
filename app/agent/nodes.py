@@ -378,7 +378,7 @@ def compose_answer_node(state: AgentState) -> AgentState:
             context_summary += f"Document Snippets: {[r['text'] for r in state.doc_result.get('results', [])]}\n"
 
         ai_narrative = llm_client.complete(
-            f"User Question: {state.question}\nEvidence:\n{context_summary}\nProvide a direct, clear answer. If multiple items, projects, or points are described, format them as clean structured bullet points (• **Item**: details) on separate lines for maximum readability. Do not repeat section labels or boilerplate meta-text.",
+            f"User Question: {state.question}\nEvidence:\n{context_summary}\nProvide a direct, clear answer. If multiple items or projects are listed, format them as clean bullet points on separate lines (• **Item Name** details), exactly like a clean list. Do not add unnecessary long descriptions or cram them into a run-on sentence. Do not repeat section labels or boilerplate meta-text.",
             system_prompt=COMPOSER_PROMPT
         )
         if ai_narrative:
@@ -387,6 +387,29 @@ def compose_answer_node(state: AgentState) -> AgentState:
                 ai_narrative = re.sub(r'\$\s*(\d)', r'₹\1', ai_narrative)
             # Strip ugly meta-citations like ((Source: Document Snippet 1))
             ai_narrative = re.sub(r'\(+\s*Source:\s*[^)]+\)+', '', ai_narrative).strip()
+
+            # Ensure multi-item run-on lists with parenthetical details are neatly converted to clean bullets if not already
+            if "• " not in ai_narrative and ("projects include" in ai_narrative.lower() or "projects are" in ai_narrative.lower()):
+                m = re.search(r'^(.*?projects\s+(?:include|are):?)\s+(.+)$', ai_narrative, re.IGNORECASE | re.DOTALL)
+                if m:
+                    intro = m.group(1).rstrip(':') + ":"
+                    body = m.group(2).strip()
+                    items = re.findall(r'([A-Za-z0-9\s]+(?:\s*\([^)]+\)|built with [^,;.]+))', body)
+                    if len(items) >= 2:
+                        cleaned_bullets = []
+                        for itm in items:
+                            itm_clean = re.sub(r'^(?:and\s+|a\s+|an\s+|,|\s)+', '', itm).strip(' .,')
+                            if itm_clean:
+                                if '(' in itm_clean:
+                                    itm_formatted = re.sub(r'^([^()]+?)(\s*\(.*\))$', r'**\1**\2', itm_clean)
+                                elif 'built with' in itm_clean:
+                                    itm_formatted = re.sub(r'^(.*?)\s+(built with .*)$', r'**\1** (\2)', itm_clean)
+                                else:
+                                    itm_formatted = f'**{itm_clean}**'
+                                cleaned_bullets.append(f"• {itm_formatted}")
+                        if cleaned_bullets:
+                            ai_narrative = f"{intro}\n" + "\n".join(cleaned_bullets)
+
             full_text = ai_narrative
 
     state.final_answer = {
