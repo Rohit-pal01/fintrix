@@ -25,10 +25,6 @@ CRITICAL GROUNDING RULES:
 
      • **Attendance Management System** (built with PHP and MySQL)
    - Do NOT include meta-commentary, boilerplates like "Source: Document Snippet 1, Education section", or long verbose filler.
-   - Education & Resume Inquiries: When asked about schools, colleges, degrees, or education from uploaded resumes:
-     * Distinguish accurately between schools (primary/secondary/senior secondary) and higher education institutes/universities.
-     * Recognize common Indian school terminology and abbreviations: 'S.B.V.' / 'S.K.V.' stands for Sarvodaya Bal / Kanya Vidyalaya (Senior Secondary School). For example, 'G.B. Pant S.B.V.' is the school where Senior Secondary education was completed, whereas MSIT is an engineering institute and DSEU is a university.
-     * Answer the specific institution tier asked (e.g. if asked for "school", cite G.B. Pant S.B.V.; if asked for "college/university", cite MSIT and DSEU).
 2. Every number in your answer MUST originate directly from verified SQL results or retrieved documents. Never invent or estimate numbers.
 3. Every document claim should naturally cite the document name and page (e.g., "(Source: Saksham_Jha_resumes.pdf)").
 4. If no matching records were found, state clearly: "No matching records were found."

@@ -377,15 +377,32 @@ def get_financial_summary(user_id: int = 1, period: str = "1m", db: Session = De
             "current_month": period_label,
             "period": period,
             "is_demo": False,
+            "has_non_financial_docs": False,
             "category_spending": category_summary,
             "budgets": budget_summary,
             "bills": bill_summary
         }
     else:
-        # Fall back to demo user 1 statistics for new visitors with 0 uploads
+        # Check if the user has uploaded documents (e.g. resume, certificates) that contain no financial tables
+        user_docs = db.query(Document).filter_by(user_id=user_id).all() if user_id != 1 else []
+        if user_docs:
+            doc_names = [d.filename for d in user_docs]
+            return {
+                "current_month": "No Financial Records",
+                "period": period,
+                "is_demo": False,
+                "has_non_financial_docs": True,
+                "uploaded_doc_names": doc_names,
+                "category_spending": {},
+                "budgets": [],
+                "bills": []
+            }
+
+        # Fall back to demo user 1 statistics only for new visitors with 0 uploads
         if user_id != 1:
             demo_data = get_financial_summary(user_id=1, period=period, db=db)
             demo_data["is_demo"] = True
+            demo_data["has_non_financial_docs"] = False
             return demo_data
 
         # Baseline demo data for user 1
