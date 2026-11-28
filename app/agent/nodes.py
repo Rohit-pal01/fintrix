@@ -176,7 +176,17 @@ def compose_answer_node(state: AgentState) -> AgentState:
                     f"actual spent is ₹{first_row.get('actual_spent', 0):,.2f}, "
                     f"leaving ₹{first_row.get('remaining_budget', 0):,.2f}."
                 )
-            elif "merchant" in first_row and len(rows) > 1:
+            elif "description" in first_row and "amount" in first_row and len(rows) > 0:
+                total_amt = sum(float(r.get("amount", 0)) for r in rows)
+                item_details = [
+                    f"{r.get('description')}: ₹{float(r.get('amount', 0)):,.2f} on {r.get('txn_date')}" 
+                    for r in rows[:5]
+                ]
+                count_suffix = f" (showing top {len(item_details)} of {len(rows)})" if len(rows) > 5 else ""
+                answer_parts.append(
+                    f"Found {len(rows)} matching transaction(s) totaling ₹{total_amt:,.2f}{count_suffix}: {'; '.join(item_details)}."
+                )
+            elif "merchant" in first_row and len(rows) > 1 and "total_spent" in first_row:
                 top_m = [f"{r.get('merchant')}: ₹{r.get('total_spent', 0):,.2f}" for r in rows[:3]]
                 answer_parts.append(f"Your top merchants by spending are {', '.join(top_m)}.")
             elif "bill_id" in first_row:

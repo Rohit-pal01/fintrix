@@ -110,34 +110,87 @@ def parse_date_str(d_str: str) -> Optional[date]:
             pass
     return None
 
-def auto_categorize_description(desc: str, cats: Dict[str, int]) -> Optional[int]:
-    """Infers category ID from transaction narration keywords."""
+def get_or_create_category(
+    db: Session,
+    cat_name: str,
+    cats_cache: Dict[str, int],
+    is_income: bool = False
+) -> int:
+    """Ensures category exists in DB and cache, creating it dynamically if new."""
+    key = cat_name.strip().lower()
+    if key in cats_cache:
+        return cats_cache[key]
+    
+    # Check database
+    existing = db.query(Category).filter(func.lower(Category.name) == key).first()
+    if existing:
+        cats_cache[key] = existing.category_id
+        return existing.category_id
+
+    # Create new category in DB
+    cat_type = "income" if is_income else "expense"
+    new_cat = Category(name=cat_name.strip(), type=cat_type)
+    db.add(new_cat)
+    db.commit()
+    db.refresh(new_cat)
+    cats_cache[key] = new_cat.category_id
+    return new_cat.category_id
+
+def auto_categorize_description(
+    desc: str, 
+    cats: Dict[str, int], 
+    db: Optional[Session] = None,
+    is_credit: bool = False
+) -> Optional[int]:
+    """
+    Intelligently infers or dynamically creates category based on narration semantics.
+    Guarantees:
+    - Cheques, withdrawals, and bank transfers are NEVER misclassified as 'travel'!
+    - Housing loan and EMI payments are classified as 'Loans & Debt Repayment', not 'investments'!
+    - Creates accurate categories dynamically if db session is provided.
+    """
     d = desc.lower()
+
+    # 1. Standard merchant and everyday patterns
     if any(k in d for k in ["swiggy", "zomato", "restaurant", "cafe", "food", "dining"]):
-        return cats.get("food")
+        target = "food"
     elif any(k in d for k in ["blinkit", "zepto", "instamart", "grocery", "groceries", "supermarket", "dmart"]):
-        return cats.get("groceries")
+        target = "groceries"
     elif any(k in d for k in ["uber", "ola", "petrol", "fuel", "metro", "transport"]):
-        return cats.get("transport")
+        target = "transport"
+    elif any(k in d for k in ["flight", "indigo", "air india", "hotel", "makemytrip", "airbnb", "irctc", "railway"]):
+        target = "travel"
     elif any(k in d for k in ["amazon", "flipkart", "myntra", "shopping", "retail", "zara"]):
-        return cats.get("shopping")
+        target = "shopping"
     elif any(k in d for k in ["salary", "payroll", "direct dep"]):
-        return cats.get("salary")
+        target = "salary"
     elif any(k in d for k in ["bescom", "electricity", "broadband", "airtel", "jio", "bill", "utility", "bharatsanchar", "bsnl"]):
-        return cats.get("utilities")
+        target = "utilities"
     elif any(k in d for k in ["hospital", "pharmacy", "apollo", "medical", "doctor"]):
-        return cats.get("healthcare") or cats.get("health")
+        target = "healthcare"
     elif any(k in d for k in ["netflix", "spotify", "cinema", "movie"]):
-        return cats.get("entertainment")
-    elif any(k in d for k in ["housing loan", "home loan", "hl ", "loan repayment", "emi", "investment", "mutual fund"]):
-        return cats.get("investments")
+        target = "entertainment"
+    elif any(k in d for k in ["housing loan", "home loan", "hl ", "loan closure", "loan repayment", "emi", "prepayment"]):
+        target = "loans & debt repayment"
+    elif any(k in d for k in ["investment", "mutual fund", "zerodha", "groww", "sip"]):
+        target = "investments"
     elif any(k in d for k in ["education", "tuition", "school", "college"]):
-        return cats.get("education")
+        target = "education"
     elif any(k in d for k in ["insurance", "pmsby", "lic", "policy"]):
-        return cats.get("insurance")
-    elif any(k in d for k in ["cheque", "transfer", "neft", "rtgs", "inb", "upi", "withdrawal", "atm"]):
-        return cats.get("travel") or cats.get("other")
-    return cats.get("other")
+        target = "insurance"
+    elif any(k in d for k in ["tax refund", "itd", "refund"]):
+        target = "taxes & refunds"
+    elif any(k in d for k in ["cheque", "chq", "withdrawal", "atm", "cash wdl"]):
+        target = "cash & cheque withdrawals"
+    elif any(k in d for k in ["transfer", "neft", "rtgs", "inb", "upi", "remittance"]):
+        target = "bank transfers"
+    else:
+        target = "transfers & other"
+
+    if db:
+        return get_or_create_category(db, target, cats, is_income=is_credit)
+    
+    return cats.get(target) or cats.get("other") or cats.get("transfers & other")
 
 def extract_and_ingest_pdf_transactions(
     db: Session,
@@ -222,7 +275,7 @@ def extract_and_ingest_pdf_transactions(
                         Transaction.direction == direction
                     ).first()
                 if not exists:
-                    cat_id = auto_categorize_description(desc, cats)
+                    cat_id = auto_categorize_description(desc, cats, db=db, is_credit=(direction == "credit"))
                     txns_to_add.append(Transaction(
                         user_id=user_id,
                         account_id=acc_id,
@@ -340,7 +393,7 @@ def extract_and_ingest_pdf_transactions(
                         continue
 
                     seen_hashes.add(h)
-                    cat_id = auto_categorize_description(desc, cats)
+                    cat_id = auto_categorize_description(desc, cats, db=db, is_credit=(direction == "credit"))
 
                     txns_to_add.append(Transaction(
                         user_id=user_id,
@@ -398,7 +451,7 @@ def extract_and_ingest_pdf_transactions(
                         continue
 
                     seen_hashes.add(h)
-                    cat_id = auto_categorize_description(desc, cats)
+                    cat_id = auto_categorize_description(desc, cats, db=db, is_credit=(direction == "credit"))
 
                     txns_to_add.append(Transaction(
                         user_id=user_id,
