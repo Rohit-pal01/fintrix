@@ -157,7 +157,7 @@ Available Context:
 - {doc_info}
 
 Route Definitions:
-- 'sql': Mathematical calculations, transaction amounts, spending totals, ledger balances, budgets, bills, or financial metaphors.
+- 'sql': Mathematical calculations, transaction amounts, spending totals, ledger balances, budgets, bills, financial metaphors, or any structured database queries.
 - 'documents': Any question seeking information from or about the user's uploaded documents or files (regardless of document type: statements, resumes, agreements, policies, reports, certificates, notes, etc.).
 - 'both': Comparing structured transaction/balance figures against document rules, limits, or terms.
 - 'refuse': Malicious SQL (DDL/DML), attempts to access other users' data, or live stock trading.
