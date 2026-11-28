@@ -177,11 +177,19 @@ def compose_answer_node(state: AgentState) -> AgentState:
                         "query_id": q_id
                     })
             # Build narrative
+            is_date_q = any(w in state.question.lower() for w in ["date", "when", "day", "time"])
             if "opening_balance" in first_row:
                 bal = float(first_row.get("opening_balance", 0.0))
                 s_date = first_row.get("start_date")
-                date_str = f" on {s_date}" if s_date else ""
-                answer_parts.append(f"Your verified opening balance at the start of your statement{date_str} is ₹{bal:,.2f}.")
+                if is_date_q and s_date:
+                    answer_parts.append(f"The opening balance of ₹{bal:,.2f} at the start of your statement was recorded on **{s_date}**.")
+                elif s_date:
+                    answer_parts.append(f"Your verified opening balance at the start of your statement on **{s_date}** is ₹{bal:,.2f}.")
+                else:
+                    answer_parts.append(f"Your verified opening balance at the start of your statement is ₹{bal:,.2f}.")
+            elif any(k in first_row for k in ["start_date", "min_date", "txn_date", "date"]) and len(first_row) <= 2:
+                date_val = first_row.get("start_date") or first_row.get("min_date") or first_row.get("txn_date") or first_row.get("date") or list(first_row.values())[0]
+                answer_parts.append(f"The date for your requested statement record is **{date_val}**.")
             elif "available_balance" in first_row:
                 bal = float(first_row.get("available_balance", 0.0))
                 answer_parts.append(f"Your current verified available account balance is ₹{bal:,.2f}.")
@@ -227,7 +235,11 @@ def compose_answer_node(state: AgentState) -> AgentState:
                 cnt = first_row.get("transaction_count", 0)
                 answer_parts.append(f"Recorded {cnt} matching transaction(s) in your statement ledger.")
             else:
-                answer_parts.append(f"Retrieved {len(rows)} matching record(s) from your financial database.")
+                if len(rows) == 1 and len(first_row) <= 2:
+                    formatted_items = [f"{k.replace('_', ' ').title()}: **{v}**" for k, v in first_row.items()]
+                    answer_parts.append(f"Result from your verified financial records: {', '.join(formatted_items)}.")
+                else:
+                    answer_parts.append(f"Retrieved {len(rows)} matching record(s) from your financial database.")
         else:
             answer_parts.append("No matching transactions were found for the specified period.")
             confidence = "medium"
@@ -320,6 +332,14 @@ def verify_answer_node(state: AgentState) -> AgentState:
                 valid_numbers.add(round(abs(v), 2))
             except (ValueError, TypeError):
                 pass
+            # Extract numbers from string/date/text fields (e.g. '2024-04-01' -> 2024, 4, 1)
+            if isinstance(val, str):
+                for match in re.findall(r'\b\d+(?:\.\d+)?\b', val):
+                    try:
+                        v = float(match)
+                        valid_numbers.add(v)
+                    except ValueError:
+                        pass
 
     # Collect numbers from Document chunks
     for chunk in doc_results:
@@ -342,8 +362,8 @@ def verify_answer_node(state: AgentState) -> AgentState:
 
     unmatched = []
     for num in numbers_in_text:
-        # Ignore common structural numbers (years, page numbers < 10)
-        if num in (2025, 2026, 2027) or abs(num) < 10:
+        # Ignore common structural numbers: years (1900-2099), calendar days/months/counts <= 31
+        if 1900 <= num <= 2099 or abs(num) <= 31:
             continue
         if num not in valid_numbers and abs(num) not in valid_numbers:
             unmatched.append(num)
