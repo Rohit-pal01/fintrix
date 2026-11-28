@@ -299,23 +299,21 @@ def deterministic_text_to_sql(question: str, user_id: int) -> str:
             return f"SELECT bill_id, name, amount, due_date, status FROM bills WHERE user_id = {user_id} AND status = 'pending' ORDER BY due_date ASC;"
         return f"SELECT bill_id, name, amount, due_date, status FROM bills WHERE user_id = {user_id} ORDER BY due_date ASC;"
 
-    # Arbitrary transaction list / search inquiries (e.g. "all cheque withdrawals", "cash withdrawals", "show atm debits")
-    if any(k in q for k in ["cheque", "withdrw", "withdrawal", "atm", "transfer", "neft", "rtgs", "upi", "imps"]):
-        filter_terms = []
-        if "cheque" in q:
-            filter_terms.append("LOWER(t.description) LIKE '%cheque%'")
-        if "withdrw" in q or "withdrawal" in q:
-            filter_terms.append("LOWER(t.description) LIKE '%withdrawal%'")
-        if "atm" in q:
-            filter_terms.append("LOWER(t.description) LIKE '%atm%'")
-        if "transfer" in q or "neft" in q or "rtgs" in q or "upi" in q or "imps" in q:
-            filter_terms.append("(LOWER(t.description) LIKE '%transfer%' OR LOWER(t.description) LIKE '%neft%' OR LOWER(t.description) LIKE '%rtgs%' OR LOWER(t.description) LIKE '%upi%')")
-        
-        where_filter = " OR ".join(filter_terms) if filter_terms else "1=1"
-        return (f"SELECT t.txn_date, t.description, t.amount, t.direction, COALESCE(c.name, 'other') AS category "
-                f"FROM transactions t LEFT JOIN categories c ON t.category_id = c.category_id "
-                f"WHERE t.user_id = {user_id} AND ({where_filter}) AND t.direction = 'debit' "
-                f"ORDER BY t.txn_date DESC LIMIT 50;")
+    # Universal Dynamic Search: Handles ANY user inquiry for specific transactions
+    # (e.g. "all cheque withdrawals", "show all crypto purchases", "find uber rides", "any dividend credits")
+    # Dynamically extracts the user's target financial entity without requiring hardcoded word lists!
+    search_match = re.search(r'\b(?:all|show|list|find|any|every|my|search)\s+([a-zA-Z0-9_\-\s]{2,40}?)(?:\s+(?:transactions|txns|payments|expenses|charges|entries|items|records|history))?$', q)
+    if search_match:
+        raw_keyword = search_match.group(1).strip()
+        # Clean filler words
+        tokens = [w for w in re.split(r'\s+', raw_keyword) if w not in ["me", "the", "my", "all", "of", "in", "for", "a", "an", "recent", "past"]]
+        if tokens:
+            target_term = tokens[0]  # Take primary entity (e.g. "cheque", "crypto", "dividend", "uber")
+            dir_clause = "AND t.direction = 'credit'" if any(w in q for w in ["credit", "deposit", "income", "refund", "dividend", "salary"]) else "AND t.direction = 'debit'"
+            return (f"SELECT t.txn_date, t.description, t.amount, t.direction, COALESCE(c.name, 'other') AS category "
+                    f"FROM transactions t LEFT JOIN categories c ON t.category_id = c.category_id "
+                    f"WHERE t.user_id = {user_id} AND LOWER(t.description) LIKE '%{target_term}%' {dir_clause} "
+                    f"ORDER BY t.txn_date DESC LIMIT 50;")
 
     # Goals
     if "goal" in q:

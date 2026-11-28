@@ -136,6 +136,82 @@ def get_or_create_category(
     cats_cache[key] = new_cat.category_id
     return new_cat.category_id
 
+def batch_semantic_categorize(
+    db: Session,
+    descriptions: List[str],
+    cats_cache: Dict[str, int]
+) -> Dict[str, int]:
+    """
+    Uses Cascading LLM (Gemini -> Groq) to deduce semantic categories for unseen
+    descriptions in a single micro-prompt (~50 tokens), creating new categories in SQL as needed.
+    """
+    import json
+    from app.core.llm import llm_client
+
+    unresolved = []
+    mapping = {}
+
+    for raw_desc in set(descriptions):
+        d = raw_desc.lower().strip()
+        # Fast local rules for obvious daily expenses (0 tokens)
+        if any(k in d for k in ["swiggy", "zomato", "restaurant", "cafe", "food", "dining"]):
+            mapping[raw_desc] = get_or_create_category(db, "food", cats_cache)
+        elif any(k in d for k in ["blinkit", "zepto", "instamart", "grocery", "groceries", "supermarket", "dmart"]):
+            mapping[raw_desc] = get_or_create_category(db, "groceries", cats_cache)
+        elif any(k in d for k in ["uber", "ola", "petrol", "fuel", "metro", "transport"]):
+            mapping[raw_desc] = get_or_create_category(db, "transport", cats_cache)
+        elif any(k in d for k in ["amazon", "flipkart", "myntra", "shopping", "retail", "zara"]):
+            mapping[raw_desc] = get_or_create_category(db, "shopping", cats_cache)
+        elif any(k in d for k in ["bescom", "electricity", "broadband", "airtel", "jio", "bill", "utility", "bsnl"]):
+            mapping[raw_desc] = get_or_create_category(db, "utilities", cats_cache)
+        else:
+            unresolved.append(raw_desc)
+
+    if not unresolved:
+        return mapping
+
+    # Micro-batch LLM Prompt (Gemini -> Groq)
+    assignments = {}
+    if llm_client.is_live_ai_enabled():
+        try:
+            prompt = (
+                f"You are an enterprise financial classifier. Given these unique transaction narrations from an uploaded document:\n"
+                f"{json.dumps(unresolved[:15])}\n\n"
+                f"Classify each into a clean, concise financial category name (e.g. 'Cash & Cheque Withdrawals', 'Loans & Debt Repayment', 'Bank Transfers', 'Taxes & Refunds', 'Investments', 'Healthcare', 'Entertainment', 'Education', 'Insurance', or create a clean new 2-3 word name if truly unique).\n"
+                f"Return ONLY a JSON dictionary: {{\"narration\": \"Category Name\"}}"
+            )
+            resp = llm_client.complete(prompt, temperature=0.0)
+            m = re.search(r'\{.*\}', resp, re.DOTALL)
+            if m:
+                assignments = json.loads(m.group(0))
+        except Exception:
+            pass
+
+    for raw_desc in unresolved:
+        cat_name = assignments.get(raw_desc)
+        if not cat_name:
+            # Domain banking grammar fallback
+            d = raw_desc.lower()
+            if any(k in d for k in ["cheque", "chq", "withdrawal", "atm", "cash wdl"]):
+                cat_name = "Cash & Cheque Withdrawals"
+            elif any(k in d for k in ["housing loan", "home loan", "hl ", "loan closure", "loan repayment", "emi", "prepayment"]):
+                cat_name = "Loans & Debt Repayment"
+            elif any(k in d for k in ["tax refund", "itd", "refund"]):
+                cat_name = "Taxes & Refunds"
+            elif any(k in d for k in ["transfer", "neft", "rtgs", "inb", "upi", "remittance"]):
+                cat_name = "Bank Transfers"
+            elif any(k in d for k in ["insurance", "lic", "policy"]):
+                cat_name = "Insurance"
+            elif any(k in d for k in ["mutual fund", "zerodha", "groww", "investment"]):
+                cat_name = "Investments"
+            else:
+                cat_name = "Transfers & Other"
+
+        is_income = any(w in raw_desc.lower() for w in ["refund", "credit", "salary", "dividend"])
+        mapping[raw_desc] = get_or_create_category(db, cat_name, cats_cache, is_income=is_income)
+
+    return mapping
+
 def auto_categorize_description(
     desc: str, 
     cats: Dict[str, int], 
