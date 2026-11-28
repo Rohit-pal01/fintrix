@@ -285,7 +285,7 @@ def deterministic_text_to_sql(question: str, user_id: int) -> str:
                 f"AND t.merchant IS NOT NULL GROUP BY t.merchant ORDER BY total_spent DESC LIMIT {lim};")
 
     # Total spending / expenses this month
-    if ("total spend" in q or "total expense" in q or "how much did i spend" in q) and "this month" in q:
+    if any(k in q for k in ["total spend", "total expense", "did i spend", "spend this month", "spending this month"]) and ("this month" in q or "november" in q or "current month" in q):
         return (f"SELECT COALESCE(SUM(t.amount), 0) AS total_spent_this_month "
                 f"FROM transactions t WHERE t.user_id = {user_id} AND t.direction = 'debit' "
                 f"AND t.txn_date >= '2026-11-01' AND t.txn_date <= '2026-11-30';")
@@ -349,10 +349,14 @@ def deterministic_text_to_sql(question: str, user_id: int) -> str:
     if "goal" in q:
         return f"SELECT goal_id, description, target_amount, target_date FROM goals WHERE user_id = {user_id};"
 
-    # Default fallback: recent transactions
-    return (f"SELECT t.txn_id, t.txn_date, t.amount, t.direction, c.name AS category, t.merchant "
-            f"FROM transactions t LEFT JOIN categories c ON t.category_id = c.category_id "
-            f"WHERE t.user_id = {user_id} ORDER BY t.txn_date DESC LIMIT 10;")
+    # General recent transactions request
+    if any(k in q for k in ["recent", "latest", "last", "history", "statement", "activity", "transaction", "transations", "txns"]):
+        return (f"SELECT t.txn_id, t.txn_date, t.amount, t.direction, c.name AS category, t.merchant "
+                f"FROM transactions t LEFT JOIN categories c ON t.category_id = c.category_id "
+                f"WHERE t.user_id = {user_id} ORDER BY t.txn_date DESC LIMIT 10;")
+
+    # Default fallback: return 0 rows query so bidirectional fallback to documents engages immediately
+    return f"SELECT txn_id FROM transactions WHERE user_id = {user_id} AND 1=0;"
 
 def generate_sql(question: str, schema_context: str, user_id: int, feedback: Optional[str] = None) -> str:
     """Generate SQL from question using Live AI LLM (Gemini, OpenAI, Groq) or deterministic compiler."""

@@ -107,15 +107,16 @@ def classify_and_plan_node(state: AgentState) -> AgentState:
         state.plan = ["sql", "documents", "compose"]
         return state
 
-    # Tier 1A: High-precision regex patterns for Document & Statement Header inquiries
-    # Captures all variations: "account no", "acc no", "a/c no", "acct num", "holder name", "cif", "ifsc", etc.
+    # Tier 1A: High-precision regex patterns for Document, Resume, and Statement Header inquiries
+    # Captures account numbers, holder names, clauses, terms, plus resume, academic, and project queries
     doc_patterns = [
         r'\b(?:acc(?:ount)?\.?\s*(?:no|num|number|#)|a/c\s*(?:no|num|number)?)\b',
         r'\b(?:holder|customer|beneficiary|nominee|signatory)\s*name\b',
         r'\b(?:account|holder)\s*name\b',
         r'\b(?:ifsc|micr|cif|pan|gstin|branch|swift)\b',
         r'\b(?:addr(?:ess)?|adress)\b',
-        r'\b(?:penalty|lock-in|policy|agreement|waiting period|room rent|icu|foreclosure|apr|bonus|cashless|clause|tariff|coverage|exclusion|grace period|maternity|terms and conditions|contract|specified in|document|documents|pdf|file|uploaded|resume|cv|cgpa|grade|college|university|education|experience|project|skills|according to|in my)\b'
+        r'\b(?:penalty|lock-in|policy|agreement|waiting period|room rent|icu|foreclosure|apr|bonus|cashless|clause|tariff|coverage|exclusion|grace period|maternity|terms and conditions|contract|specified in|document|documents|pdf|file|uploaded)\b',
+        r'\b(?:resume|cv|bio|profile|ecell|e-cell|uba|academic|projects?|education|college|university|degree|diploma|bachelor|master|b\.?tech|engineering|school|cgpa|gpa|grades?|scores?|skills?|technologies|frameworks?|languages?|programming|developer|software|coding|internships?|experience|work|roles?|responsibilities|leadership|activities|activity|clubs?|achievements?|awards?|certifications?|hobbies|interests?|personal)\b'
     ]
     if any(re.search(pat, q) for pat in doc_patterns):
         state.route = "documents"
@@ -142,7 +143,7 @@ def classify_and_plan_node(state: AgentState) -> AgentState:
 
 Definitions:
 - 'sql': Inquiries requiring mathematical calculation, transaction histories, spending totals, ledger balances, budgets, bills, OR financial metaphors/colloquialisms (e.g. "what's the damage", "burning through cash", "gas in the tank", "can my pocket take the hit", "splurge", "dough", "cushion", "bleeding").
-- 'documents': Inquiries about textual clauses, rules, policy terms, agreements, OR statement header/metadata (e.g. account numbers, account holder names, addresses, IFSC, branch, nominee).
+- 'documents': Inquiries about textual clauses, rules, policy terms, agreements, statement header/metadata (e.g. account numbers, holder names, IFSC, branch), OR questions about uploaded resumes, CVs, academic projects, technical skills, education, clubs/ecell, work experience, or any uploaded document content.
 - 'both': Inquiries comparing live ledger amounts against document terms/limits.
 - 'refuse': Inquiries asking to buy stocks, execute DDL/DML, or out-of-scope non-financial topics.
 
@@ -158,8 +159,10 @@ Return ONLY one word: sql, documents, both, or refuse."""
         except Exception:
             pass
 
-    # Default to documents if asking who/what/where/which, otherwise sql
-    if any(w in q for w in ["who", "what", "where", "which", "whom", "whose"]):
+    # Default fallback:
+    # If the inquiry does NOT contain explicit SQL calculation/transaction indicators, route to documents
+    has_sql_indicators = any(re.search(pat, q) for pat in sql_patterns)
+    if not has_sql_indicators:
         state.route = "documents"
         state.plan = ["documents", "compose"]
     else:
