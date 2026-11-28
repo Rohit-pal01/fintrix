@@ -388,6 +388,11 @@ def compose_answer_node(state: AgentState) -> AgentState:
             # Strip ugly meta-citations like ((Source: Document Snippet 1))
             ai_narrative = re.sub(r'\(+\s*Source:\s*[^)]+\)+', '', ai_narrative).strip()
 
+            # Ensure bullet points always start on fresh separate lines with vertical spacing
+            if "•" in ai_narrative:
+                ai_narrative = re.sub(r':\s*•\s*', ':\n\n• ', ai_narrative)
+                ai_narrative = re.sub(r'(?<!\n)\s*•\s*', '\n\n• ', ai_narrative)
+
             # Ensure multi-item run-on lists with parenthetical details are neatly converted to clean bullets if not already
             if "• " not in ai_narrative and ("projects include" in ai_narrative.lower() or "projects are" in ai_narrative.lower()):
                 m = re.search(r'^(.*?projects\s+(?:include|are):?)\s+(.+)$', ai_narrative, re.IGNORECASE | re.DOTALL)
@@ -408,7 +413,7 @@ def compose_answer_node(state: AgentState) -> AgentState:
                                     itm_formatted = f'**{itm_clean}**'
                                 cleaned_bullets.append(f"• {itm_formatted}")
                         if cleaned_bullets:
-                            ai_narrative = f"{intro}\n" + "\n".join(cleaned_bullets)
+                            ai_narrative = f"{intro}\n\n" + "\n\n".join(cleaned_bullets)
 
             full_text = ai_narrative
 

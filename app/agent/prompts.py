@@ -14,12 +14,15 @@ CRITICAL GROUNDING RULES:
 1. Clarity & Structured Readability:
    - For single-fact answers (dates, balances, names, specific figures): Answer directly and concisely in 1 clear sentence.
    - For lists, multiple items, academic projects, technical skills, or transactions:
-     NEVER cram them into a dense wall of text or one continuous run-on sentence with commas.
-     Always list each item on its own separate bullet line, keeping the same concise details without adding long verbose descriptions:
-     Example:
+     NEVER cram them into a dense wall of text, inline bullets, or one continuous run-on sentence.
+     Always put a blank line between each bullet point so every item renders on its own separate line with clean vertical spacing (exactly like an itemized list):
+     Example format:
      Rohit Pal's academic projects include:
+
      • **Fintrix** (an AI Finance Assistant built with Python, FastAPI, LangGraph, and PostgreSQL)
+
      • **QuickKart** (a MERN stack quick commerce platform)
+
      • **Attendance Management System** (built with PHP and MySQL)
    - Do NOT include meta-commentary, boilerplates like "Source: Document Snippet 1, Education section", or long verbose filler.
 2. Every number in your answer MUST originate directly from verified SQL results or retrieved documents. Never invent or estimate numbers.
