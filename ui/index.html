@@ -1183,6 +1183,10 @@
 
       const ans = data.final_answer || {};
       const answerText = ans.answer || "No response generated.";
+      const formattedAnswer = answerText
+        .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+        .replace(/\n\n/g, '<br><br>')
+        .replace(/\n/g, '<br>');
       const citations = ans.citations || [];
       const traceId = data.trace_id;
 
@@ -1223,7 +1227,7 @@
           <i class="fa-solid fa-shield-halved text-white text-xs"></i>
         </div>
         <div class="glass-card rounded-2xl rounded-tl-sm p-4 text-xs space-y-2.5 shadow-sm">
-          <p class="leading-relaxed text-sm sm:text-base font-semibold text-[var(--text-main)]">${answerText}</p>
+          <div class="leading-relaxed text-sm sm:text-base font-medium text-[var(--text-main)]">${formattedAnswer}</div>
           ${citationsHtml}
 
           <div class="flex items-center justify-between pt-2 border-t border-slate-200/50 dark:border-cyan-500/10 text-[11px] text-[var(--text-muted)] font-medium">

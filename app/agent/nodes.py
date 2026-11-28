@@ -178,13 +178,19 @@ def compose_answer_node(state: AgentState) -> AgentState:
                 )
             elif "description" in first_row and "amount" in first_row and len(rows) > 0:
                 total_amt = sum(float(r.get("amount", 0)) for r in rows)
-                item_details = [
-                    f"{r.get('description')}: ₹{float(r.get('amount', 0)):,.2f} on {r.get('txn_date')}" 
-                    for r in rows[:5]
-                ]
-                count_suffix = f" (showing top {len(item_details)} of {len(rows)})" if len(rows) > 5 else ""
+                item_details = []
+                for r in rows[:6]:
+                    d_clean = r.get('description', '').strip()
+                    # Clean repeated bank text noise for high readability
+                    d_short = re.sub(r'\s+', ' ', d_clean)
+                    amt_str = f"₹{float(r.get('amount', 0)):,.2f}"
+                    date_str = r.get('txn_date')
+                    item_details.append(f"• **{date_str}**: {d_short} — **{amt_str}**")
+                
+                count_suffix = f"\n*(showing 6 of {len(rows)} records)*" if len(rows) > 6 else ""
+                breakdown = "\n".join(item_details)
                 answer_parts.append(
-                    f"Found {len(rows)} matching transaction(s) totaling ₹{total_amt:,.2f}{count_suffix}: {'; '.join(item_details)}."
+                    f"Found **{len(rows)} matching transaction(s)** totaling **₹{total_amt:,.2f}**:\n\n{breakdown}{count_suffix}"
                 )
             elif "merchant" in first_row and len(rows) > 1 and "total_spent" in first_row:
                 top_m = [f"{r.get('merchant')}: ₹{r.get('total_spent', 0):,.2f}" for r in rows[:3]]
