@@ -49,12 +49,21 @@ def classify_and_plan_node(state: AgentState) -> AgentState:
         if prev_user:
             prev_lower = normalize_query_terms(prev_user.lower())
             if any(w in q for w in ["date", "when", "day", "time", "month", "year"]):
+                is_sub_month = any(w in q for w in ["month", "moth"])
                 if any(w in prev_lower for w in ["start", "opening", "balance"]):
-                    q = "what is the date and month of the opening balance at the start of statement"
-                    state.question = "What is the date and month of the opening balance at the start of the statement?"
+                    if is_sub_month:
+                        q = "what is the month of the opening balance at the start of statement"
+                        state.question = "What is the month of the opening balance at the start of the statement?"
+                    else:
+                        q = "what is the date of the opening balance at the start of statement"
+                        state.question = "What is the date of the opening balance at the start of the statement?"
                 else:
-                    q = f"what date or month for {prev_user}"
-                    state.question = f"What date or month was {prev_user}?"
+                    if is_sub_month:
+                        q = f"what month for {prev_user}"
+                        state.question = f"What month was {prev_user}?"
+                    else:
+                        q = f"what date for {prev_user}"
+                        state.question = f"What date was {prev_user}?"
 
     # Tier 0: Refusal / Safety checks
     if any(k in q for k in ["drop table", "delete from", "insert into", "user 2", "other user", "weather in", "buy 100 shares", "stock investment advice to double"]):
@@ -215,29 +224,32 @@ def compose_answer_node(state: AgentState) -> AgentState:
                 bal = float(first_row.get("opening_balance", 0.0))
                 s_date = first_row.get("start_date")
                 if s_date:
-                    m_str, d_str = format_friendly_date(s_date)
                     if is_month_q:
-                        answer_parts.append(f"The opening balance of ₹{bal:,.2f} at the start of your statement is for the month of **{m_str}** (specifically recorded on **{d_str}**).")
+                        m_str, _ = format_friendly_date(s_date)
+                        answer_parts.append(f"The opening balance of ₹{bal:,.2f} at the start of your statement is for the month of **{m_str}** (recorded on **{s_date}**).")
                     elif is_date_q:
-                        answer_parts.append(f"The opening balance of ₹{bal:,.2f} at the start of your statement was recorded on **{d_str}** ({m_str}).")
+                        answer_parts.append(f"The opening balance of ₹{bal:,.2f} at the start of your statement was recorded on **{s_date}**.")
                     else:
-                        answer_parts.append(f"Your verified opening balance at the start of your statement in **{m_str}** (on **{d_str}**) is ₹{bal:,.2f}.")
+                        answer_parts.append(f"Your verified opening balance at the start of your statement on **{s_date}** is ₹{bal:,.2f}.")
                 else:
                     answer_parts.append(f"Your verified opening balance at the start of your statement is ₹{bal:,.2f}.")
             elif "txn_date" in first_row and any(k in q_lower for k in ["first", "earliest", "initial", "starting"]):
                 t_date = first_row.get("txn_date")
-                m_str, d_str = format_friendly_date(t_date)
                 amt = float(first_row.get("amount", 0))
                 desc = first_row.get("description", "").strip()
                 desc_str = f" ({desc} for ₹{amt:,.2f})" if desc else ""
-                answer_parts.append(f"The first transaction took place in **{m_str}**, specifically on **{d_str}**{desc_str}.")
+                if is_month_q:
+                    m_str, _ = format_friendly_date(t_date)
+                    answer_parts.append(f"The first transaction took place in **{m_str}** (on **{t_date}**){desc_str}.")
+                else:
+                    answer_parts.append(f"The first transaction took place on **{t_date}**{desc_str}.")
             elif any(k in first_row for k in ["start_date", "min_date", "txn_date", "date"]) and len(first_row) <= 2:
                 date_val = first_row.get("start_date") or first_row.get("min_date") or first_row.get("txn_date") or first_row.get("date") or list(first_row.values())[0]
-                m_str, d_str = format_friendly_date(date_val)
                 if is_month_q:
-                    answer_parts.append(f"The requested record is for the month of **{m_str}** (on **{d_str}**).")
+                    m_str, _ = format_friendly_date(date_val)
+                    answer_parts.append(f"The requested record is for the month of **{m_str}** (on **{date_val}**).")
                 else:
-                    answer_parts.append(f"The date for your requested statement record is **{d_str}** ({m_str}).")
+                    answer_parts.append(f"The date for your requested statement record is **{date_val}**.")
             elif "available_balance" in first_row:
                 bal = float(first_row.get("available_balance", 0.0))
                 answer_parts.append(f"Your current verified available account balance is ₹{bal:,.2f}.")
