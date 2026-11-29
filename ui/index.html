@@ -1225,6 +1225,13 @@
                     </summary>
                     <div class="mt-2 p-3 bg-slate-50 dark:bg-slate-900/70 rounded-xl italic text-xs leading-relaxed text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700">
                       "${c.snippet}"
+                      <div class="mt-2.5 pt-2 border-t border-slate-200 dark:border-slate-700/60 flex items-center justify-between not-italic font-normal">
+                        <span class="text-[10px] text-[var(--text-muted)]">Verified from Page ${c.page}</span>
+                        <a href="/api/documents/file/${encodeURIComponent(c.doc)}?user_id=${localStorage.getItem('fintrix_session_uid') || 1}" target="_blank" class="inline-flex items-center gap-1 text-[11px] font-semibold text-cyan-600 dark:text-cyan-400 hover:underline">
+                          <span>Open original document</span>
+                          <i class="fa-solid fa-arrow-up-right-from-square text-[9px]"></i>
+                        </a>
+                      </div>
                     </div>
                   </details>
                 `;
@@ -1526,7 +1533,10 @@
             <td class="py-3.5 px-5 capitalize text-[var(--text-sub)]">${doc.doc_type}</td>
             <td class="py-3.5 px-5 font-mono text-cyan-600 dark:text-cyan-300 font-bold">${doc.chunk_count} chunks</td>
             <td class="py-3.5 px-5 text-[var(--text-muted)] text-[11px]">${doc.uploaded_at ? doc.uploaded_at.split('T')[0] : 'N/A'}</td>
-            <td class="py-3.5 px-5 text-right">
+            <td class="py-3.5 px-5 text-right whitespace-nowrap">
+              <a href="/api/documents/file/${encodeURIComponent(doc.filename)}?user_id=${localStorage.getItem('fintrix_session_uid') || 1}" target="_blank" class="mr-3 text-cyan-600 dark:text-cyan-400 hover:text-cyan-500 text-xs inline-flex items-center gap-1 font-semibold" title="View PDF">
+                <i class="fa-solid fa-arrow-up-right-from-square text-[10px]"></i> View PDF
+              </a>
               ${isSystem 
                 ? '<span class="text-[10px] font-semibold text-[var(--text-muted)] opacity-60 inline-flex items-center gap-1"><i class="fa-solid fa-shield text-[9px]"></i> Protected Demo</span>'
                 : `<button onclick="deleteDoc(${doc.doc_id})" class="text-rose-500 hover:text-rose-700 text-xs transition p-1 hover:bg-rose-500/10 rounded" title="Delete document"><i class="fa-solid fa-trash"></i></button>`

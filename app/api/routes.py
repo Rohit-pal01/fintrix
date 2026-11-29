@@ -6,6 +6,7 @@ import hashlib
 import uuid
 from typing import List, Dict, Any, Optional
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 from sqlalchemy import func
@@ -218,6 +219,24 @@ def list_documents(user_id: int = 1, db: Session = Depends(get_db)):
             "is_system": d.filename.lower() in SYSTEM_DOCS
         })
     return {"documents": results, "active_user_id": user_id}
+
+@router.get("/documents/file/{filename}")
+def get_document_file(filename: str, user_id: int = 1):
+    """Serves raw PDF documents for direct in-browser inspection and examiner verification."""
+    clean_filename = os.path.basename(filename)
+    upload_dir = os.path.join("data", "documents")
+
+    # Priority 1: User-uploaded file
+    user_file = os.path.join(upload_dir, f"{user_id}_{clean_filename}")
+    if os.path.exists(user_file):
+        return FileResponse(user_file, media_type="application/pdf", filename=clean_filename)
+
+    # Priority 2: Direct filename (e.g. baseline demo PDFs or already prefixed)
+    direct_file = os.path.join(upload_dir, clean_filename)
+    if os.path.exists(direct_file):
+        return FileResponse(direct_file, media_type="application/pdf", filename=clean_filename)
+
+    raise HTTPException(status_code=404, detail=f"Document file '{clean_filename}' not found.")
 
 @router.delete("/documents/{doc_id}")
 def delete_document(doc_id: int, user_id: int = 1, db: Session = Depends(get_db)):
