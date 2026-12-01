@@ -49,7 +49,7 @@ In financial and regulated enterprise domains, standard Large Language Model (LL
     ┌──────────────────────────────┐                        ┌──────────────────────────────┐
     │      SQL Engine Subgraph     │                        │     Document RAG Subgraph    │
     │ • Schema Context Extraction  │                        │ • PyMuPDF Extraction & Table │
-    │ • Safe Text-to-SQL Compiler  │                        │ • 384d Dense Vector Search   │
+    │ • Safe Text-to-SQL Compiler  │                        │ • 384d Gemini + pgvector HNSW│
     │ • AST Static Safety Analysis │                        │ • BM25 Keyword Search        │
     │ • Row-Level Tenant Scoping   │                        │ • Reciprocal Rank Fusion     │
     │ • Bounded Self-Repair Loop   │                        │ • Cross-Encoder Reranker     │
@@ -187,7 +187,8 @@ Fintrix supports comprehensive multi-format document ingestion:
    - Automatically scans uploaded invoices and receipts for **Due Dates**, **Amounts Due**, and **Biller Names**, creating real records in the `bills` table.
    - Extracts **Credit Limits** and **Monthly Spending Limits** into the `budgets` table with zero artificial multipliers.
 3. **Contracts & Policies (PDF, DOCX, Markdown, TXT):**
-   - Sentence-aware semantic chunking with ONNX 384-dimensional dense embeddings and BM25 index synchronization.
+   - Overlapping 250-word semantic chunking (`chunker.py`) with **384-dimensional Gemini Embedding API** vectors (automatic deterministic hash fallback for offline/CI execution), **Neon PostgreSQL `pgvector` HNSW index** (`vector_cosine_ops`), and BM25 index synchronization.
+   - **Direct PDF Verification (`/api/documents/file/{filename}`):** View original baseline or uploaded PDFs directly in-browser from citation dropdowns and the Document Vault.
 
 ---
 
@@ -198,7 +199,7 @@ Fintrix supports comprehensive multi-format document ingestion:
 - **Relational Databases:** Neon PostgreSQL 16 (Cloud Production), SQLite (Local Development)
 - **ORM & Data Layer:** SQLAlchemy 2.0 with connection pooling and statement pre-ping
 - **PDF Extraction:** PyMuPDF (`fitz`) with table detection and bounding-box text clipping
-- **Search & Retrieval:** Rank-BM25, Dense Vector Embeddings (384-dim), Reciprocal Rank Fusion
+- **Search & Retrieval:** `pgvector` (HNSW Index on Neon PostgreSQL), Gemini Embedding API (384-dim with offline hash fallback), Rank-BM25, Reciprocal Rank Fusion (RRF), Token-Overlap Reranker
 - **Evaluation Suite:** Pytest, Pytest-Asyncio, Custom Retrieval & SQL Benchmark Evaluators
 - **Frontend Layer:** Zero-dependency Single-Page Application (HTML5, Tailwind CSS via CDN, Vanilla JS)
 
