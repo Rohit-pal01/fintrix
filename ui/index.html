@@ -140,39 +140,23 @@
       z-index: 0;
       pointer-events: none;
     }
+    /* Clean Flat Fintech Background (Earth video hidden; 1-line revertable) */
     .bg-video {
-      position: absolute;
-      left: 50%;
-      top: 50%;
-      transform: translate(-50%, -50%);
-      min-width: 100vw;
-      min-height: 100vh;
-      width: auto;
-      height: auto;
-      object-fit: cover;
-      object-position: 50% 12%;
-      opacity: var(--video-opacity);
-      filter: contrast(1.15) saturate(1.25);
-      transition: opacity 0.3s ease;
+      display: none !important;
     }
-    /* Light Mode: Crisp Monochrome Black/Obsidian Textured Earth (ZERO pink, ZERO purple, ZERO color cast) */
     html.light .bg-video {
-      display: block !important;
-      filter: invert(1) grayscale(100%) contrast(2.5) brightness(0.75);
-      mix-blend-mode: multiply;
-      opacity: 0.85;
+      display: none !important;
     }
     .bg-gradient-overlay {
       position: fixed;
       inset: 0;
-      background: radial-gradient(circle at 50% 18%, rgba(37, 99, 235, 0.15), transparent 65%),
-                  linear-gradient(180deg, rgba(7, 10, 19, 0.20) 0%, rgba(7, 10, 19, 0.95) 75%, #070a13 100%);
+      background: radial-gradient(ellipse 80% 50% at 50% -10%, rgba(37, 99, 235, 0.08), transparent 70%),
+                  #090d16;
       z-index: 1;
       pointer-events: none;
     }
     html.light .bg-gradient-overlay {
-      background: radial-gradient(circle at 50% 18%, rgba(15, 23, 42, 0.04) 0%, transparent 65%),
-                  linear-gradient(180deg, rgba(248, 250, 252, 0.0) 0%, rgba(248, 250, 252, 0.35) 45%, rgba(248, 250, 252, 0.90) 80%, #f8fafc 100%) !important;
+      background: #f8fafc !important;
     }
 
     .app-content {
@@ -372,8 +356,8 @@
       box-shadow: 0 6px 20px rgba(2, 132, 199, 0.35);
     }
     html.dark .btn-hero-launch {
-      background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%);
-      box-shadow: 0 4px 16px rgba(2, 132, 199, 0.3);
+      background: #2563eb;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
     }
     .btn-hero-vault {
       background: rgba(15, 23, 42, 0.6);
