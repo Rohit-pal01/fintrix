@@ -492,50 +492,50 @@
     <!-- VIEW 1: HERO VIEW -->
     <section id="view-hero" class="flex flex-col items-center justify-center text-center py-10 md:py-16 space-y-8">
       
-      <!-- Main Catchphrase: Simple, Project-Related, Clear -->
+      <!-- Main Catchphrase: Direct, Grounded, Human-Written -->
       <div class="space-y-4 max-w-4xl">
         <h1 class="text-5xl sm:text-6xl md:text-7xl font-black tracking-tight leading-[1.08] text-[var(--text-main)]">
-          Smart Financial <br class="hidden sm:block">
-          <span class="hero-title-gradient">Intelligence & Insights</span>
+          Your Finances, <br class="hidden sm:block">
+          <span class="hero-title-gradient">Audited &amp; Explained</span>
         </h1>
         <p class="text-base sm:text-lg max-w-2xl mx-auto font-medium opacity-90 leading-relaxed text-[var(--text-sub)]">
-          Upload bank statements, insurance policies, or bills. Ask any question about your spending, balances, budgets, or contract terms with audited calculations and verified citations.
+          Upload bank statements, loan agreements, or insurance policies. Get exact SQL-calculated balances and page-cited answers directly from your PDFs.
         </p>
       </div>
 
       <!-- Primary Action Buttons -->
-      <div class="flex flex-wrap items-center justify-center gap-4 pt-1">
-        <button onclick="switchView('chat')" class="btn-hero-launch font-bold px-8 py-3.5 rounded-full text-sm transition flex items-center gap-2 shadow-lg hover:scale-105 active:scale-95 duration-200">
-          <span>Launch Financial Assistant</span>
+      <div class="flex flex-wrap items-center justify-center gap-3.5 pt-1">
+        <button onclick="switchView('chat')" class="btn-hero-launch font-semibold px-7 py-3 rounded-xl text-sm transition flex items-center gap-2 shadow-sm active:scale-[0.99] duration-150">
+          <span>Open Assistant</span>
           <i class="fa-solid fa-arrow-right text-xs"></i>
         </button>
-        <button onclick="switchView('documents')" class="btn-hero-vault font-bold px-7 py-3.5 rounded-full text-sm transition flex items-center gap-2.5 shadow-sm hover:scale-105 active:scale-95 duration-200">
-          <i class="fa-solid fa-cloud-arrow-up text-base"></i>
-          <span>Upload Statement / Contract</span>
+        <button onclick="switchView('documents')" class="btn-hero-vault font-semibold px-6 py-3 rounded-xl text-sm transition flex items-center gap-2.5 shadow-sm active:scale-[0.99] duration-150">
+          <i class="fa-solid fa-cloud-arrow-up text-sm"></i>
+          <span>Upload Statement / PDF</span>
         </button>
       </div>
 
-      <!-- Consumer Offer & Trust Banner (Inspired by Zepto / Stripe) -->
+      <!-- Workspace Overview Card -->
       <div class="w-full max-w-5xl pt-4">
-        <div class="glass-card rounded-3xl p-6 md:p-8 console-box text-left border border-blue-500/20">
+        <div class="glass-card rounded-2xl p-6 md:p-8 console-box text-left border border-blue-500/20">
           
           <div class="flex flex-col lg:flex-row items-start lg:items-center justify-between pb-6 border-b border-blue-500/15 gap-6">
             <div class="space-y-1">
-              <div class="inline-flex items-center gap-1.5 text-xs uppercase tracking-wider text-emerald-600 dark:text-emerald-400 font-bold">
-                <i class="fa-solid fa-bolt text-emerald-500"></i> Instant Statement Intelligence
+              <div class="inline-flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-emerald-600 dark:text-emerald-400 font-bold">
+                <i class="fa-solid fa-database text-emerald-500"></i> Audited SQL &amp; Hybrid Vector Search
               </div>
-              <h2 class="text-2xl font-black text-[var(--text-main)]">Your Personal Financial Co-Pilot</h2>
-              <p class="text-xs text-[var(--text-sub)]">Zero setup required. Upload your bank statement PDF or insurance policy to get instant clarity on your finances.</p>
+              <h2 class="text-2xl font-bold tracking-tight text-[var(--text-main)]">Fintrix Workspace</h2>
+              <p class="text-xs text-[var(--text-sub)]">Every number is computed directly in PostgreSQL, and every policy answer links back to the exact PDF page.</p>
             </div>
             
-            <!-- Quick Feature Highlight Card (Like Quick Commerce Banner) -->
-            <div class="flex items-center gap-3 bg-blue-500/10 border border-blue-500/25 px-5 py-3 rounded-2xl">
-              <div class="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center font-bold text-lg shadow">
+            <!-- Session Isolation Badge -->
+            <div class="flex items-center gap-3 bg-blue-500/10 border border-blue-500/25 px-4 py-3 rounded-xl">
+              <div class="w-9 h-9 rounded-lg bg-blue-600 text-white flex items-center justify-center font-bold text-sm">
                 <i class="fa-solid fa-lock"></i>
               </div>
               <div>
-                <div class="text-xs font-bold text-[var(--text-main)]">Private & Encrypted</div>
-                <div class="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold">Client-Side Scoped &bull; Zero Sign-Up Required</div>
+                <div class="text-xs font-bold text-[var(--text-main)]">Isolated Sessions</div>
+                <div class="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold">Per-Session Data &bull; No Sign-Up Required</div>
               </div>
             </div>
           </div>
