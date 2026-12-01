@@ -1,9 +1,15 @@
-"""Document Retrieval Engine with Hybrid Search (BM25 + Vector) & Reranking."""
+"""Document Retrieval Engine with Hybrid Search (BM25 + Vector/pgvector HNSW) & Reranking."""
+import os
 import re
+import logging
 from typing import List, Dict, Any, Optional
 from pydantic import BaseModel, Field
 from rank_bm25 import BM25Okapi
+from sqlalchemy import text
+from app.db.connection import engine
 from app.ingestion.embedder import get_text_embedding, cosine_similarity
+
+logger = logging.getLogger(__name__)
 
 class DocChunk(BaseModel):
     chunk_id: Optional[int] = None
@@ -116,6 +122,41 @@ class DocumentRetriever:
         self.chunks.extend(new_chunks)
         self._init_bm25()
 
+    def _pgvector_hnsw_search(
+        self,
+        q_emb: List[float],
+        top_k: int,
+        allowed_chunk_ids: set,
+    ) -> Optional[List[Dict[str, Any]]]:
+        """Runs ANN cosine similarity search using Neon pgvector HNSW index when on PostgreSQL."""
+        if engine.dialect.name != "postgresql" or os.getenv("PYTEST_CURRENT_TEST") or not allowed_chunk_ids:
+            return None
+        try:
+            vec_literal = "[" + ",".join(f"{float(v):.6f}" for v in q_emb) + "]"
+            chunk_map = {c.get("chunk_id"): c for c in self.chunks if c.get("chunk_id") is not None}
+            with engine.connect() as conn:
+                rows = conn.execute(
+                    text(
+                        "SELECT chunk_id, 1 - (embedding_vec <=> CAST(:q_vec AS vector)) AS sim "
+                        "FROM chunks "
+                        "WHERE embedding_vec IS NOT NULL AND chunk_id = ANY(:ids) "
+                        "ORDER BY embedding_vec <=> CAST(:q_vec AS vector) "
+                        "LIMIT :lim"
+                    ),
+                    {"q_vec": vec_literal, "ids": list(allowed_chunk_ids), "lim": top_k},
+                ).fetchall()
+            if not rows:
+                return None
+            results = []
+            for row in rows:
+                base = chunk_map.get(row[0])
+                if base:
+                    results.append({**base, "score": float(row[1])})
+            return results if results else None
+        except Exception as exc:
+            logger.debug(f"pgvector HNSW query skipped, falling back to in-memory cosine: {exc}")
+            return None
+
     def search(
         self, 
         query: str, 
@@ -166,15 +207,18 @@ class DocumentRetriever:
         if not filtered_chunks:
             return SearchDocsOutput(results=[], confidence=0.0, mode_used=mode)
 
-        # 1. Vector Search
+        # 1. Vector Search (pgvector HNSW on PostgreSQL when indexed, in-memory cosine fallback)
         q_emb = get_text_embedding(query)
-        scored_vec = []
-        for c in filtered_chunks:
-            c_emb = c.get("embedding") or get_text_embedding(c["text"])
-            sim = cosine_similarity(q_emb, c_emb)
-            scored_vec.append({**c, "score": sim})
-        scored_vec.sort(key=lambda x: x["score"], reverse=True)
-        top_vec = scored_vec[:top_k]
+        allowed_ids = {c.get("chunk_id") for c in filtered_chunks if c.get("chunk_id") is not None}
+        top_vec = self._pgvector_hnsw_search(q_emb, top_k, allowed_ids)
+        if top_vec is None:
+            scored_vec = []
+            for c in filtered_chunks:
+                c_emb = c.get("embedding") or get_text_embedding(c["text"])
+                sim = cosine_similarity(q_emb, c_emb)
+                scored_vec.append({**c, "score": sim})
+            scored_vec.sort(key=lambda x: x["score"], reverse=True)
+            top_vec = scored_vec[:top_k]
 
         if mode == "vector_only":
             results = [

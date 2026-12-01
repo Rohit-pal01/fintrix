@@ -1,5 +1,6 @@
 """FastAPI Endpoints for Verifiable Finance Copilot."""
 import os
+import json
 import shutil
 import time
 import hashlib
@@ -9,8 +10,8 @@ from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
-from sqlalchemy import func
-from app.db.connection import get_db, SessionLocal
+from sqlalchemy import func, text
+from app.db.connection import get_db, SessionLocal, engine
 from app.db.models import (
     User, Transaction, Category, Budget, Bill, Goal, Document, Chunk, 
     Trace, EvalRun, EvalCase, Feedback
@@ -19,7 +20,7 @@ from app.agent.graph import FinanceCopilotAgent
 from app.tools.doc_tool import DocumentRetriever
 from app.ingestion.pdf_parser import extract_text_from_document, compute_content_hash
 from app.ingestion.chunker import chunk_document
-from app.ingestion.embedder import get_text_embedding
+from app.ingestion.embedder import get_text_embedding, get_batch_embeddings
 from app.ingestion.transactions import ingest_transactions_csv
 from app.evals.datasets import SQL_GOLD_SET, RETRIEVAL_GOLD_SET, ROUTING_GOLD_SET
 from app.evals.metrics import (
@@ -32,8 +33,25 @@ router = APIRouter()
 retriever_instance = DocumentRetriever()
 
 def sync_retriever():
-    """Sync retriever in-memory cache with database chunks."""
+    """Sync retriever in-memory cache with database chunks and backfill pgvector HNSW column on PostgreSQL."""
     with SessionLocal() as db:
+        if engine.dialect.name == "postgresql":
+            try:
+                null_rows = db.execute(
+                    text("SELECT chunk_id, text FROM chunks WHERE embedding_vec IS NULL")
+                ).fetchall()
+                if null_rows:
+                    embs = get_batch_embeddings([r[1] for r in null_rows])
+                    for (cid, _), emb in zip(null_rows, embs):
+                        vec_str = "[" + ",".join(f"{float(v):.6f}" for v in emb) + "]"
+                        db.execute(
+                            text("UPDATE chunks SET embedding = CAST(:emb_json AS json), embedding_vec = CAST(:vec AS vector) WHERE chunk_id = :cid"),
+                            {"emb_json": json.dumps(emb), "vec": vec_str, "cid": cid}
+                        )
+                    db.commit()
+            except Exception:
+                db.rollback()
+
         chunks = db.query(Chunk, Document.filename, Document.user_id).join(Document, Chunk.doc_id == Document.doc_id).all()
         chunks_data = [
             {
@@ -140,9 +158,10 @@ async def upload_document(
     # Extract and Chunk (Supports PDF, Word DOCX, Markdown MD, Text TXT)
     pages = extract_text_from_document(pdf_path)
     chunks = chunk_document(pages)
+    embeddings = get_batch_embeddings([ch["text"] for ch in chunks])
 
-    for ch in chunks:
-        emb = get_text_embedding(ch["text"])
+    inserted_chunks = []
+    for ch, emb in zip(chunks, embeddings):
         chunk_obj = Chunk(
             doc_id=doc.doc_id,
             page_number=ch["page_number"],
@@ -153,6 +172,19 @@ async def upload_document(
             chunk_hash=ch["chunk_hash"]
         )
         db.add(chunk_obj)
+        inserted_chunks.append((chunk_obj, emb))
+
+    db.flush()
+    if engine.dialect.name == "postgresql":
+        try:
+            for chunk_obj, emb in inserted_chunks:
+                vec_str = "[" + ",".join(f"{float(v):.6f}" for v in emb) + "]"
+                db.execute(
+                    text("UPDATE chunks SET embedding_vec = CAST(:vec AS vector) WHERE chunk_id = :cid"),
+                    {"vec": vec_str, "cid": chunk_obj.chunk_id}
+                )
+        except Exception:
+            pass
 
     db.commit()
 

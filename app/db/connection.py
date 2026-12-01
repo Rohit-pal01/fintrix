@@ -56,6 +56,18 @@ def get_readonly_db():
         db.close()
 
 def init_db():
-    """Initialize database tables."""
+    """Initialize database tables and enable pgvector HNSW index on PostgreSQL."""
     Base.metadata.create_all(bind=engine)
+    if engine.dialect.name == "postgresql":
+        try:
+            with engine.begin() as conn:
+                conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
+                conn.execute(text("ALTER TABLE chunks ADD COLUMN IF NOT EXISTS embedding_vec vector(384)"))
+                conn.execute(text(
+                    "CREATE INDEX IF NOT EXISTS idx_chunks_embedding_hnsw "
+                    "ON chunks USING hnsw (embedding_vec vector_cosine_ops)"
+                ))
+            logger.info("PostgreSQL pgvector extension and HNSW index verified.")
+        except Exception as exc:
+            logger.warning(f"pgvector HNSW setup skipped (fallback to JSON vector search): {exc}")
     logger.info("Database initialized successfully.")
